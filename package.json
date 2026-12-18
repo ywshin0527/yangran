@@ -1,0 +1,26 @@
+{
+  "name": "yangran",
+  "version": "1.0.0",
+  "description": "양란(兩亂) — 임진왜란·병자호란 테마 3D 게임 (Three.js WebGPU)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ywshin0527/yangran.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ywshin0527/yangran/issues"
+  },
+  "homepage": "https://github.com/ywshin0527/yangran#readme",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  },
+  "type": "module",
+  "private": true
+}

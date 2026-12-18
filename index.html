@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+	<meta name="mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<title>양란(兩亂) — 조선의 수호자</title>
+	<meta name="claude:search" content="임진왜란과 병자호란을 소재로 한 3D 브라우저 액션 게임. 제1장은 거북선을 몰아 한산도 앞바다에서 왜선과 싸우는 해전, 제2장은 눈 내리는 남한산성 성벽에서 활과 신기전으로 청군을 막는 1인칭 방어전이다. Three.js WebGPU로 렌더링한 바다, 눈보라, 기와지붕 누각이 나온다.">
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Nanum+Brush+Script&family=Noto+Serif+KR:wght@400;700;900&display=swap" rel="stylesheet">
+	<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+	<canvas id="c"></canvas>
+
+	<div id="hud" class="hidden">
+		<div id="topbar">
+			<div id="chapterLabel"></div>
+			<div id="objective"></div>
+		</div>
+		<div id="status">
+			<div class="bar"><span id="hpLabel">선체</span><div class="track"><div id="hpFill"></div></div><b id="hpText"></b></div>
+		</div>
+		<div id="bossBar" class="hidden">
+			<div id="bossName"></div>
+			<div class="track"><div id="bossFill"></div></div>
+		</div>
+		<div id="skills"></div>
+		<canvas id="minimap" width="200" height="200"></canvas>
+		<div id="crosshair" class="hidden"><div id="power"></div><div id="dot"></div></div>
+		<div id="hitmarker"></div>
+		<div id="banner"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
+		<div id="damageFlash"></div>
+		<div id="hint"></div>
+		<div id="score"></div>
+	</div>
+
+	<div id="touch" class="hidden">
+		<div id="stick"><div id="knob"></div></div>
+		<div id="tbtns"></div>
+	</div>
+
+	<div id="cine" class="hidden">
+		<div class="lb top"></div>
+		<div class="lb bottom"></div>
+		<div id="cineFade"></div>
+		<div id="cineTitle"><div id="cineTitleMain"></div><div id="cineTitleSub"></div></div>
+		<div id="cineSub"></div>
+		<button id="cineSkip">건너뛰기 ▶</button>
+	</div>
+
+	<div id="screen" class="hidden"></div>
+
+	<div id="loading">
+		<div class="seal">兩亂</div>
+		<p>렌더러를 준비하는 중…</p>
+	</div>
+
+	<div id="rendererTag"></div>
+	<button id="muteBtn" title="소리 켜기/끄기">♪</button>
+
+	<script type="module" src="./src/main.js"></script>
+</body>
+</html>
