@@ -198,9 +198,27 @@ export class HUD {
 
 		for ( const b of blips ) {
 
-			const [ x, y ] = tr( b.x, b.z );
+			let [ x, y ] = tr( b.x, b.z );
+			if ( b.edge ) {
+
+				// clamp objectives to the rim so they always point the way
+				const dx = x - R, dy = y - R, d = Math.hypot( dx, dy ), max = R - 10;
+				if ( d > max ) {
+
+					x = R + dx / d * max; y = R + dy / d * max;
+
+				}
+
+			}
+
 			g.fillStyle = b.color;
 			g.beginPath(); g.arc( x, y, b.size || 3.5, 0, Math.PI * 2 ); g.fill();
+			if ( b.ring ) {
+
+				g.strokeStyle = b.color; g.lineWidth = 1.5;
+				g.beginPath(); g.arc( x, y, ( b.size || 3.5 ) + 3 + ( performance.now() / 120 ) % 5, 0, Math.PI * 2 ); g.stroke();
+
+			}
 
 		}
 

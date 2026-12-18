@@ -3,6 +3,7 @@ import { Engine } from './engine.js';
 import { Input, isTouch } from './input.js';
 import { TouchControls } from './touch.js';
 import { Cutscene } from './cutscene.js';
+import { MapStory } from './mapstory.js';
 import { Sound } from './audio.js';
 import { HUD, showScreen, hideScreen } from './hud.js';
 import { NavalChapter } from './naval.js';
@@ -16,6 +17,8 @@ const hud = new HUD();
 const touch = new TouchControls( input );
 const ctx = { engine, input, sound, hud, touch };
 let cutscene = null;
+const mapStory = new MapStory();
+if ( document.fonts ) for ( const f of [ '40px "Nanum Brush Script"', '700 20px "Noto Serif KR"', '900 20px "Noto Serif KR"' ] ) document.fonts.load( f, '전쟁의씨앗明朝鮮日本' ).catch( () => {} );
 
 let chapter = null;
 let paused = false;
@@ -104,7 +107,7 @@ function intro1() {
 
 	setChapter( NavalChapter, 'cinema' );
 	sound.setDrums( false );
-	playCutscene( chapter.cinemaShots(), briefing1 );
+	playCutscene( [ ...mapStory.shots(), ...chapter.cinemaShots() ], briefing1 );
 
 }
 
@@ -115,11 +118,16 @@ function briefing1() {
 			<div class="era">壬辰倭亂 · 1592</div>
 			<h2>한산도 대첩<span class="hanja">閑山島大捷</span></h2>
 			<div class="story">
-				1592년 4월, 왜군 15만여 명이 부산포에 상륙하면서 7년에 걸친 전쟁, <em>임진왜란</em>이 시작되었다.
-				한양이 함락되고 임금은 의주로 피란하였으나, 남해의 바다만은 무너지지 않았다.<br><br>
-				음력 7월 8일, 전라좌수사 <em>이순신</em>은 견내량의 좁은 물길에 머물던 왜 수군을 넓은 한산도 앞바다로 끌어낸 뒤,
-				학이 날개를 펼친 듯한 <em>학익진(鶴翼陣)</em>으로 에워쌌다.<br><br>
-				그대는 <em>귀선(龜船)</em>, 곧 거북선의 돌격장이다. 쇠못 박힌 등판과 용머리 포를 앞세워 적진 한가운데로 뛰어들어라.
+				일본을 통일한 도요토미 히데요시는 명나라 정복을 꿈꾸며 조선에 <em>"명으로 가는 길을 빌려 달라(정명가도)"</em>고 요구하였다.
+				조선이 이를 거절하자, 1592년 4월 왜군 15만여 명이 부산포에 상륙하였다 — <em>임진왜란</em>의 시작이다.
+				한양은 20일 만에 함락되었으나, 남해의 바다만은 무너지지 않았다.<br><br>
+				음력 7월 8일, 전라좌수사 <em>이순신</em>은 견내량에 모인 왜 수군을 넓은 한산도 앞바다로 끌어내려 한다.
+				그대는 <em>귀선(龜船)</em>, 곧 거북선의 돌격장이다.
+				<ol class="missions">
+					<li><b>유인(誘引)</b> — 견내량의 적에게 포를 쏘아 도발한 뒤, 학익진 안으로 끌고 와라.</li>
+					<li><b>백성 구출</b> — 왜 소선에 쫓기는 피란민 뗏목에 다가가 구하라. 세 척을 잃으면 실패.</li>
+					<li><b>기함 추격</b> — 아타케부네가 불리해지면 달아난다. 바다 끝으로 빠져나가기 전에 격침하라.</li>
+				</ol>
 			</div>
 			<div class="controls">${CONTROLS1}</div>
 			<div class="actions"><button class="btn" id="go">출 정</button><button class="btn ghost" id="replay">이야기 다시 보기</button><button class="btn ghost" id="back">돌아가기</button></div>
@@ -142,7 +150,7 @@ function statsHTML( s, extra = '' ) {
 	const acc = s.shots ? Math.round( Math.min( 1, s.hits / s.shots ) * 100 ) : 0;
 	const mm = Math.floor( s.time / 60 ), ss = Math.floor( s.time % 60 );
 	return `<div class="stats">
-		<div><b>${s.kills}</b>${extra || '격파'}</div>
+		<div><b>${s.kills}</b>${extra || '격파'}${s.rescued != null ? ` · 구출 ${s.rescued}` : ''}</div>
 		<div><b>${acc}%</b>명중률</div>
 		<div><b>${s.score}</b>점수 · ${mm}분 ${ss}초</div>
 	</div>`;
@@ -159,8 +167,8 @@ function result1( r ) {
 			<h2>${r.win ? '한산대첩(閑山大捷)' : '귀선 침몰'}</h2>
 			${statsHTML( r.stats, '적선 격침' )}
 			<div class="story">${r.win
-		? '거북선이 적진을 꿰뚫고, 판옥선들의 학익진이 포위를 완성하였다. 왜 수군은 큰 피해를 입고 물러났다.'
-		: '거북선이 적의 집중 공격에 쓰러졌다. 그러나 싸움은 아직 끝나지 않았다.'}</div>
+		? `유인에 걸려든 왜 수군을 학익진이 에워쌌고, 피란민 ${r.stats.rescued}척을 구해 냈으며, 달아나던 적 기함마저 바다에 가라앉혔다.`
+		: `${r.reason || '거북선이 쓰러졌다.'} (임무 ${( r.mission ?? 0 ) + 1}) 그러나 싸움은 아직 끝나지 않았다.`}</div>
 			<div class="note">※ 실제 한산도 대첩에서 조선 수군은 왜선 59척을 격파·나포하였다. 진주대첩·행주대첩과 함께 임진왜란 3대첩으로 꼽히며,
 			이 승리로 조선은 남해의 제해권을 지켜 왜군의 수륙병진 전략을 좌절시켰다.</div><br>
 			<div class="actions">
@@ -353,7 +361,7 @@ async function boot() {
 
 		return chapter;
 
-	}, intro1, intro2, setChapter, NavalChapter, SiegeChapter, input };
+	}, intro1, intro2, mapStory, setChapter, NavalChapter, SiegeChapter, input };
 
 }
 

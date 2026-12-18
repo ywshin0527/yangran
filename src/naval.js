@@ -2,18 +2,22 @@ import * as THREE from 'three/webgpu';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { Ocean } from './ocean.js';
 import { FX, rand, clamp, angleDiff } from './fx.js';
-import { turtleShip, panokseon, sekibune, atakebune, island, animateOars } from './models.js';
+import { turtleShip, panokseon, sekibune, atakebune, island, animateOars, refugeeRaft } from './models.js';
 import { V, lerpV } from './cutscene.js';
 
 const G = 9.8;
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 
-const WAVES = [
-	{ title: '첫 번째 파도', sub: '왜 선봉대가 견내량을 빠져나온다', ships: [ 'kobaya', 'kobaya', 'seki', 'seki', 'seki' ] },
-	{ title: '두 번째 파도', sub: '학익진이 펼쳐졌다 — 적을 날개 안으로 끌어들여라', ships: [ 'kobaya', 'kobaya', 'kobaya', 'seki', 'seki', 'seki', 'seki', 'seki' ] },
-	{ title: '적 기함 출현', sub: '와키자카의 아타케부네를 격침하라', ships: [ 'boss', 'seki', 'seki', 'seki', 'kobaya', 'kobaya', 'seki' ] },
+/* 1장은 세 개의 임무로 이루어진다: 유인 → 백성 구출 → 기함 추격 */
+const MISSIONS = [
+	{ id: 'lure', title: '임무 1 · 유인(誘引)', sub: '견내량의 적을 넓은 바다로 끌어내라' },
+	{ id: 'rescue', title: '임무 2 · 백성 구출', sub: '왜 소선에 쫓기는 피란민 뗏목을 구하라' },
+	{ id: 'boss', title: '임무 3 · 기함 추격', sub: '와키자카의 아타케부네를 놓치지 마라' },
 ];
+const LURE_POINT = { x: 0, z: - 95 };
+const RAFTS = [ [ - 230, - 250 ], [ 235, - 200 ], [ - 110, - 430 ], [ 320, - 420 ], [ 70, - 520 ] ];
+const ESCAPES = [ { x: 60, z: - 625 }, { x: - 590, z: - 180 }, { x: 600, z: 100 }, { x: - 330, z: 520 } ];
 
 const TYPES = {
 	kobaya: { hp: 3, speed: 7.5, make: () => {
@@ -127,10 +131,26 @@ export class NavalChapter {
 		scene.add( this.aimRing );
 
 		this.cam = { yawOff: 0, pitch: 0.28, dist: 46, idle: 0 };
-		this.wave = - 1;
-		this.waveDelay = 0;
+		this.mission = - 1;
+		this.missionDelay = 0;
+		this.stage = '';
+		this.rafts = [];
+		this.escape = null;
+		this.alliesActive = false;
 		this.state = 'attract';
-		this.stats = { kills: 0, shots: 0, hits: 0, score: 0, time: 0 };
+		this.stats = { kills: 0, shots: 0, hits: 0, score: 0, time: 0, rescued: 0, lost: 0 };
+
+		// objective marker: a pillar of light with a ring on the water
+		const mk = this.marker = new THREE.Group();
+		const pillarMat = new THREE.MeshBasicNodeMaterial( { color: new THREE.Color( 3.2, 2.3, 0.7 ), transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending } );
+		const pillar = new THREE.Mesh( new THREE.CylinderGeometry( 4, 6, 160, 24, 1, true ), pillarMat );
+		pillar.position.y = 80;
+		const mring = new THREE.Mesh( new THREE.RingGeometry( 14, 16.5, 48 ), new THREE.MeshBasicNodeMaterial( { color: new THREE.Color( 3, 2.1, 0.7 ), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending } ) );
+		mring.rotation.x = - Math.PI / 2;
+		mk.add( pillar, mring );
+		mk.userData = { pillar, ring: mring };
+		mk.visible = false;
+		scene.add( mk );
 		this.smokeT = 0;
 
 	}
@@ -144,7 +164,7 @@ export class NavalChapter {
 			this.hud.show( true );
 			this.hud.showMinimap( true );
 			this.hud.setCrosshair( false );
-			this.hud.setChapter( '제1장 · 임진왜란 1592 · 한산도 대첩', '적 함대를 격파하라' );
+			this.hud.setChapter( '제1장 · 임진왜란 1592 · 한산도 대첩', '견내량의 적을 끌어내라' );
 			this.hud.setSkills( [
 				{ key: 'SPACE', name: '용두포' },
 				{ key: 'Q', name: '좌현<br>일제사격' },
@@ -153,8 +173,9 @@ export class NavalChapter {
 			] );
 			this.hud.setHint( 'W/S 노 젓기 · A/D 방향\nSPACE/좌클릭 용두포 · Q/E 측면 포\nSHIFT 돌격(충파) · 우클릭 드래그 시점 · 휠 줌' );
 			this.hud.setBoss( null );
-			this.wave = - 1;
-			this.waveDelay = 2.5;
+			this.mission = - 1;
+			this.missionDelay = 4;
+			this.alliesActive = false;
 			this.sound.setAmbient( 'sea' );
 			this.sound.setDrums( true );
 			this.hud.banner( '한산도 대첩', '1592년 음력 7월 8일 · 견내량', 3.5 );
@@ -194,14 +215,14 @@ export class NavalChapter {
 		const p = this.player;
 		const lead = () => this.enemies.find( ( e ) => e.state === 'alive' && e.type !== 'boss' ) || this.enemies[ 0 ];
 		return [
-			{ dur: 7, text: '1592년 4월, 도요토미 히데요시가 보낸 왜군 15만여 명이 부산포에 상륙하였다. 임진왜란의 시작이었다.',
+			{ dur: 7, text: '견내량. 물길이 좁고 암초가 많은 이곳에 왜 수군의 대선단이 닻을 내리고 있었다.',
 				cam: ( u, c ) => {
 
 					c.position.copy( lerpV( V( - 380, 170, 260 ), V( - 220, 120, 120 ), u ) );
 					c.lookAt( 0, 0, - 220 );
 
 				} },
-			{ dur: 7, text: '왜군은 불과 20일 만에 한양을 함락하였고, 임금은 북쪽으로 피란길에 올랐다. 이제 왜 수군이 남해를 돌아 서해로 나아가려 한다.',
+			{ dur: 7, text: '이순신은 판옥선 몇 척을 보내 싸우는 척하다 물러나게 하였다. 기세가 오른 왜 수군이 그 뒤를 쫓아 넓은 바다로 나왔다.',
 				cam: ( u, c ) => {
 
 					const e = lead();
@@ -254,24 +275,295 @@ export class NavalChapter {
 
 	/* ---------------------------------------------------------------- */
 
-	spawnWave( i ) {
+	spawnShip( type, x, z, extra = {} ) {
 
-		const w = WAVES[ i ];
-		this.hud.banner( w.title, w.sub, 3.5 );
+		const T = TYPES[ type ];
+		const obj = T.make();
+		this.scene.add( obj );
+		const e = {
+			obj, type, x, z, yaw: extra.yaw ?? Math.atan2( this.player.x - x, this.player.z - z ), speed: T.speed, hp: T.hp, maxHp: T.hp, dims: obj.userData.dims,
+			fireCd: rand( 2, 5 ), cannonCd: rand( 4, 7 ), state: 'alive', sinkT: 0, roll: 0, circleDir: Math.random() < 0.5 ? 1 : - 1, boardT: 0, ...extra,
+		};
+		this.enemies.push( e );
+		return e;
+
+	}
+
+	startMission( i ) {
+
+		this.mission = i;
+		const M = MISSIONS[ i ];
+		this.hud.banner( M.title, M.sub, 4 );
 		this.sound.gong();
-		w.ships.forEach( ( type, k ) => {
+		const p = this.player;
+		if ( M.id === 'lure' ) {
 
-			const T = TYPES[ type ];
-			const obj = T.make();
-			const x = type === 'boss' ? 0 : rand( - 230, 230 );
-			const z = type === 'boss' ? - 560 : rand( - 470, - 400 ) - k * 12;
-			this.scene.add( obj );
-			this.enemies.push( {
-				obj, type, x, z, yaw: 0, speed: T.speed, hp: T.hp, maxHp: T.hp, dims: obj.userData.dims,
-				fireCd: rand( 2, 5 ), cannonCd: rand( 4, 7 ), state: 'alive', sinkT: 0, roll: 0, circleDir: Math.random() < 0.5 ? 1 : - 1, boardT: 0,
-			} );
+			// 견내량 앞에 닻을 내린 왜 선단
+			this.stage = 'approach';
+			const fleet = [ 'seki', 'seki', 'kobaya', 'seki', 'seki', 'kobaya', 'seki', 'seki' ];
+			fleet.forEach( ( type, k ) => this.spawnShip( type, - 75 + ( k % 4 ) * 50 + rand( - 6, 6 ), - 390 - Math.floor( k / 4 ) * 40 + rand( - 6, 6 ), { anchored: true, yaw: rand( - 0.4, 0.4 ) } ) );
+			this.setMarker( 0, - 410 );
 
-		} );
+		} else if ( M.id === 'rescue' ) {
+
+			this.stage = 'rescue';
+			this.alliesActive = true;
+			for ( const [ x, z ] of RAFTS ) {
+
+				const obj = refugeeRaft( 2 + Math.floor( Math.random() * 2 ) );
+				obj.scale.setScalar( 1.5 );
+				this.scene.add( obj );
+				this.rafts.push( { obj, x, z, yaw: rand( 0, 6.28 ), state: 'wait', danger: 0, t: rand( 0, 10 ) } );
+
+			}
+
+			// hunters come in from the far edges
+			for ( const [ x, z ] of [ [ - 520, - 330 ], [ 520, - 380 ], [ - 300, - 600 ], [ 280, - 610 ] ] ) this.spawnShip( 'kobaya', x, z, { hunter: true } );
+			this.spawnShip( 'seki', - 40, - 600 );
+			this.spawnShip( 'seki', 40, - 600 );
+			this.setMarker( null );
+
+		} else {
+
+			this.stage = 'fight';
+			const b = this.boss = this.spawnShip( 'boss', 0, - 560, { yaw: 0 } );
+			b.yaw = Math.atan2( p.x - b.x, p.z - b.z );
+			for ( const [ type, dx, dz ] of [ [ 'seki', - 45, 20 ], [ 'seki', 45, 20 ], [ 'seki', 0, 50 ], [ 'kobaya', - 80, 40 ], [ 'kobaya', 80, 40 ] ] ) this.spawnShip( type, b.x + dx, b.z + dz );
+			this.setMarker( null );
+
+		}
+
+	}
+
+	setMarker( x, z ) {
+
+		if ( x === null ) {
+
+			this.marker.visible = false; this.markerPos = null; return;
+
+		}
+
+		this.marker.visible = true;
+		this.markerPos = { x, z };
+		this.marker.position.set( x, 0, z );
+
+	}
+
+	/** objective logic, called every play frame */
+	updateMission( dt ) {
+
+		const p = this.player;
+		const alive = this.enemies.filter( ( e ) => e.state === 'alive' );
+		const M = MISSIONS[ this.mission ];
+		if ( this.missionDelay > 0 ) {
+
+			this.missionDelay -= dt;
+			if ( this.missionDelay <= 0 ) this.startMission( this.mission + 1 );
+			if ( this.mission < 0 ) this.hud.setObjective( '견내량으로 — 적 함대를 찾아라' );
+			return;
+
+		}
+
+		if ( ! M ) return;
+		const complete = ( title, sub ) => {
+
+			this.hud.banner( title, sub, 3.5 );
+			this.sound.fanfare();
+			this.setMarker( null );
+			if ( this.mission >= MISSIONS.length - 1 ) {
+
+				this.finishT = 2.5;
+				this.stage = 'done';
+
+			} else {
+
+				this.missionDelay = 6;
+				this.stage = 'done';
+
+			}
+
+		};
+
+		if ( this.stage === 'done' ) {
+
+			if ( this.finishT > 0 && ( this.finishT -= dt ) <= 0 ) this.finish( true );
+			return;
+
+		}
+		const nearestEnemy = () => alive.reduce( ( m, e ) => Math.min( m, Math.hypot( e.x - p.x, e.z - p.z ) ), Infinity );
+
+		if ( M.id === 'lure' ) {
+
+			if ( this.stage === 'approach' ) {
+
+				const d = nearestEnemy();
+				this.hud.setObjective( `적 선단에 다가가 포를 쏘아 도발하라 — ${Math.round( d )}m` );
+				if ( d < 140 || this.aggro ) {
+
+					this.aggro = true;
+					for ( const e of alive ) e.anchored = false;
+					this.stage = 'retreat';
+					this.setMarker( LURE_POINT.x, LURE_POINT.z );
+					this.hud.banner( '적이 미끼를 물었다!', '뱃머리를 돌려 학익진 안으로 후퇴하라', 3.5 );
+					this.sound.drum( true ); this.sound.drum( true, 0.2 );
+
+				}
+
+			} else if ( this.stage === 'retreat' ) {
+
+				const d = Math.hypot( p.x - LURE_POINT.x, p.z - LURE_POINT.z );
+				const ne = nearestEnemy();
+				let txt = `학익진까지 후퇴하라 — ${Math.round( d )}m`;
+				if ( ne > 230 ) txt += ' · 적이 뒤처졌다! 속도를 늦춰 끌어들여라';
+				this.hud.setObjective( txt );
+				if ( d < 32 && ne < 230 ) {
+
+					this.stage = 'trap';
+					this.alliesActive = true;
+					for ( const a of this.allies ) a.cd = rand( 0, 0.8 );
+					this.setMarker( null );
+					this.hud.banner( '학익진(鶴翼陣)!', '판옥선들이 날개를 접어 적을 에워싼다 — 일제히 쏴라!', 4 );
+					this.sound.gong();
+					this.engine.addShake( 0.4 );
+
+				}
+
+				if ( alive.length === 0 ) complete( '유인 성공', '무모한 돌격이었으나 적 선단이 무너졌다' );
+
+			} else if ( this.stage === 'trap' ) {
+
+				this.hud.setObjective( `포위된 적을 섬멸하라 — 남은 적선 ${alive.length}척` );
+				if ( alive.length === 0 ) complete( '유인 성공!', '견내량의 선봉이 한산도 앞바다에 가라앉았다' );
+
+			}
+
+		} else if ( M.id === 'rescue' ) {
+
+			const left = this.rafts.filter( ( r ) => r.state === 'wait' );
+			const near = left.reduce( ( m, r ) => Math.min( m, Math.hypot( r.x - p.x, r.z - p.z ) ), Infinity );
+			this.hud.setObjective( `피란민 뗏목 구출 ${this.stats.rescued}/${RAFTS.length} · 잃음 ${this.stats.lost}/3${left.length ? ` · 가장 가까운 뗏목 ${Math.round( near )}m` : ''}` );
+			if ( this.stats.lost >= 3 ) return this.finish( false, '피란민을 지키지 못했다. 뗏목 세 척이 왜선에 습격당했다.' );
+			if ( left.length === 0 ) complete( '백성 구출!', `피란민 ${this.stats.rescued}척을 무사히 거두었다` );
+
+		} else if ( M.id === 'boss' ) {
+
+			const b = this.boss;
+			if ( b.state !== 'alive' ) return complete( '적 기함 격침!', '왜 수군의 기세가 꺾였다' );
+			const dB = Math.hypot( b.x - p.x, b.z - p.z );
+			if ( ! b.flee && b.hp < b.maxHp * 0.55 ) {
+
+				// pick an escape route roughly 350 m away
+				b.flee = true;
+				this.escape = ESCAPES.reduce( ( best, c ) => Math.abs( Math.hypot( c.x - b.x, c.z - b.z ) - 360 ) < Math.abs( Math.hypot( best.x - b.x, best.z - b.z ) - 360 ) ? c : best );
+				this.setMarker( this.escape.x, this.escape.z );
+				this.marker.userData.pillar.material.color.setRGB( 4, 0.6, 0.3 );
+				this.marker.userData.ring.material.color.setRGB( 4, 0.6, 0.3 );
+				this.hud.banner( '기함이 달아난다!', '돌격(SHIFT)으로 따라붙어 탈출 전에 격침하라', 3.5 );
+				this.sound.gong();
+
+			}
+
+			if ( b.flee ) {
+
+				const dE = Math.hypot( b.x - this.escape.x, b.z - this.escape.z );
+				this.hud.setObjective( `도주하는 기함을 격침하라 — 탈출까지 ${Math.round( dE )}m · 거리 ${Math.round( dB )}m` );
+				if ( dE < 28 ) return this.finish( false, '적 기함이 먼바다로 달아났다. 와키자카를 놓쳤다.' );
+
+			} else this.hud.setObjective( `적 기함 아타케부네를 격침하라 — 거리 ${Math.round( dB )}m` );
+
+		}
+
+	}
+
+	updateRafts( dt ) {
+
+		const p = this.player;
+		for ( const r of this.rafts ) {
+
+			r.t += dt;
+			if ( r.state === 'gone' ) continue;
+			if ( r.state === 'sinking' ) {
+
+				r.sinkT += dt;
+				r.obj.position.y -= dt * 0.8;
+				r.obj.rotation.z += dt * 0.3;
+				if ( r.sinkT > 4 ) {
+
+					r.state = 'gone'; this.scene.remove( r.obj );
+
+				}
+
+				continue;
+
+			}
+
+			if ( r.state === 'saved' ) {
+
+				// raft is taken in tow behind the turtle ship, then fades away
+				r.sinkT += dt;
+				r.obj.scale.setScalar( Math.max( 0.01, 1.5 * ( 1 - r.sinkT / 2 ) ) );
+				if ( r.sinkT > 2 ) {
+
+					r.state = 'gone'; this.scene.remove( r.obj );
+
+				}
+
+				continue;
+
+			}
+
+			// drift towards the Joseon line, bob on the waves
+			r.z += dt * 0.9;
+			r.yaw += dt * 0.05;
+			const h = this.ocean.heightAt( r.x, r.z );
+			r.obj.position.set( r.x, h - 0.1, r.z );
+			r.obj.rotation.set( Math.sin( r.t * 1.3 ) * 0.06, r.yaw, Math.cos( r.t * 1.1 ) * 0.07 );
+			for ( const [ k, v ] of r.obj.userData.people.entries() ) {
+
+				// frantic waving
+				v.armR.rotation.z = 2.6 + Math.sin( r.t * 9 + k ) * 0.5;
+				v.armL.rotation.z = k % 2 ? - 2.4 - Math.sin( r.t * 8 + k ) * 0.5 : - 0.2;
+
+			}
+
+			const cloth = r.obj.userData.cloth;
+			cloth.rotation.y = Math.sin( r.t * 3 ) * 0.4;
+			// signal smoke so the raft can be spotted from afar
+			r.smokeT = ( r.smokeT || 0 ) - dt;
+			if ( r.smokeT <= 0 ) {
+
+				r.smokeT = 0.3;
+				const fire = r.danger > 0;
+				this.fx.smoke.spawn( { pos: new THREE.Vector3( r.x + rand( - 0.5, 0.5 ), h + 2, r.z + rand( - 0.5, 0.5 ) ), vel: new THREE.Vector3( rand( - 0.4, 0.4 ) + 1.2, rand( 4, 6 ), rand( - 0.4, 0.4 ) ), life: 6, size0: 1.2, size1: 7, color0: fire ? [ 0.3, 0.25, 0.22 ] : [ 0.95, 0.94, 0.9 ], color1: fire ? [ 0.5, 0.48, 0.46 ] : [ 0.85, 0.86, 0.88 ], drag: 0.3 } );
+
+			}
+
+			if ( Math.hypot( r.x - p.x, r.z - p.z ) < 20 ) {
+
+				r.state = 'saved'; r.sinkT = 0;
+				this.stats.rescued ++;
+				this.stats.score += 300;
+				this.hud.banner( '백성을 구했다!', `피란민 뗏목 ${this.stats.rescued} / ${RAFTS.length}`, 2 );
+				this.sound.drum( true ); this.sound.drum( false, 0.15 );
+				continue;
+
+			}
+
+			// enemy boats close by attack the raft
+			let threat = false;
+			for ( const e of this.enemies ) if ( e.state === 'alive' && Math.hypot( e.x - r.x, e.z - r.z ) < 18 ) threat = true;
+			r.danger = threat ? r.danger + dt : Math.max( 0, r.danger - dt * 0.5 );
+			if ( threat && Math.random() < dt * 3 ) this.sound.musket( Math.hypot( r.x - p.x, r.z - p.z ) * 0.4 );
+			if ( r.danger > 7 ) {
+
+				r.state = 'sinking'; r.sinkT = 0;
+				this.stats.lost ++;
+				this.fx.explosion( new THREE.Vector3( r.x, 1.5, r.z ), 0.7 );
+				this.hud.banner( '뗏목이 습격당했다…', `잃은 뗏목 ${this.stats.lost} / 3`, 2.5 );
+
+			}
+
+		}
 
 	}
 
@@ -363,6 +655,7 @@ export class NavalChapter {
 	damageEnemy( e, d, byPlayer = true ) {
 
 		if ( e.state !== 'alive' ) return;
+		if ( e.anchored ) this.aggro = true;
 		e.hp -= d;
 		if ( byPlayer ) {
 
@@ -379,12 +672,7 @@ export class NavalChapter {
 			this.stats.score += TYPES[ e.type ].score;
 			this.fx.explosion( e.obj.position.clone().add( new THREE.Vector3( 0, 3, 0 ) ), e.type === 'boss' ? 3 : 1.6 );
 			this.sound.explosion( this.player.obj.position.distanceTo( e.obj.position ) * 0.3 );
-			if ( e.type === 'boss' ) {
-
-				this.hud.setBoss( null );
-				this.hud.banner( '적 기함 격침!', '왜 수군의 기세가 꺾였다', 3 );
-
-			}
+			if ( e.type === 'boss' ) this.hud.setBoss( null );
 
 		}
 
@@ -457,41 +745,11 @@ export class NavalChapter {
 			p.lastHit += dt;
 			if ( p.lastHit > 6 ) p.hp = Math.min( p.maxHp, p.hp + dt * 1.5 );
 
-			// --- waves
-			const alive = this.enemies.filter( ( e ) => e.state === 'alive' ).length;
-			if ( alive === 0 && this.waveDelay <= 0 ) {
-
-				if ( this.wave >= WAVES.length - 1 ) {
-
-					this.finish( true );
-
-				} else {
-
-					this.waveDelay = this.wave < 0 ? 0.01 : 5;
-					if ( this.wave >= 0 ) this.hud.banner( '격퇴!', '다음 적 함대가 몰려온다', 3 );
-
-				}
-
-			}
-
-			if ( this.waveDelay > 0 ) {
-
-				this.waveDelay -= dt;
-				if ( this.waveDelay <= 0 ) {
-
-					this.wave ++;
-					this.spawnWave( this.wave );
-
-				}
-
-			}
-
-			const remaining = this.enemies.filter( ( e ) => e.state === 'alive' ).length;
-			this.hud.setObjective( this.wave >= 0 ? `${WAVES[ this.wave ].title} — 남은 적선 ${remaining}척` : '적 함대 접근 중…' );
+			this.updateMission( dt );
 			this.hud.setHP( p.hp / p.maxHp, '선체', `${Math.ceil( Math.max( 0, p.hp ) )}` );
 			this.hud.setScore( `격침 ${this.stats.kills} · 점수 ${this.stats.score}` );
 
-			if ( p.hp <= 0 ) this.finish( false );
+			if ( p.hp <= 0 ) this.finish( false, '거북선이 적의 집중 공격에 쓰러졌다.' );
 
 		} else if ( this.state === 'cinema' ) {
 
@@ -549,6 +807,15 @@ export class NavalChapter {
 
 		this.updateAllies( dt );
 		this.updateEnemies( dt );
+		this.updateRafts( dt );
+		if ( this.marker.visible ) {
+
+			const k = 1 + Math.sin( this.t * 3 ) * 0.08;
+			this.marker.userData.ring.scale.setScalar( k );
+			this.marker.position.y = this.ocean.heightAt( this.marker.position.x, this.marker.position.z ) + 0.3;
+			this.marker.userData.pillar.material.opacity = 0.16 + Math.sin( this.t * 2 ) * 0.05;
+
+		}
 		this.updateBalls( dt );
 		this.fx.update( dt );
 
@@ -644,7 +911,7 @@ export class NavalChapter {
 			this.shipPose( a, a.obj.userData.dims );
 			animateOars( a.obj, this.t + a.x, 1 );
 			for ( const f of a.obj.userData.flags ) f.userData.wave( this.t + a.z );
-			if ( this.state !== 'play' && ! ( this.state === 'cinema' && this.cineFire ) ) continue;
+			if ( ! ( this.state === 'play' && this.alliesActive ) && ! ( this.state === 'cinema' && this.cineFire ) ) continue;
 			a.cd -= dt;
 			if ( a.cd > 0 ) continue;
 			// fire at nearest enemy in range
@@ -710,11 +977,41 @@ export class NavalChapter {
 
 			const dx = p.x - e.x, dz = p.z - e.z;
 			const dist = Math.hypot( dx, dz );
-			const toP = Math.atan2( dx, dz );
+			// movement target: the turtle ship, a refugee raft (hunters) or the escape point (fleeing flagship)
+			let tx = p.x, tz = p.z, direct = false;
+			if ( e.hunter ) {
+
+				let bd = 420;
+				for ( const r of this.rafts ) {
+
+					if ( r.state !== 'wait' ) continue;
+					const d = Math.hypot( r.x - e.x, r.z - e.z );
+					if ( d < bd ) {
+
+						bd = d; tx = r.x; tz = r.z; direct = true;
+
+					}
+
+				}
+
+				if ( dist < 40 ) direct = false; // turn on the turtle ship when it closes in
+
+			}
+
+			if ( e.flee && this.escape ) {
+
+				tx = this.escape.x; tz = this.escape.z; direct = true;
+
+			}
+
+			const toP = Math.atan2( tx - e.x, tz - e.z );
+			const dT = Math.hypot( tx - e.x, tz - e.z );
 			let desired;
 			const engage = e.type === 'boss' ? 75 : 45;
-			if ( dist > engage ) desired = toP;
+			if ( direct ) desired = toP;
+			else if ( dT > engage ) desired = toP;
 			else desired = toP + e.circleDir * Math.PI * 0.42; // circle to bring guns to bear
+			if ( e.anchored ) desired = e.yaw;
 			// avoid islands
 			for ( const is of ISLANDS ) {
 
@@ -730,7 +1027,10 @@ export class NavalChapter {
 			}
 
 			e.yaw += clamp( angleDiff( e.yaw, desired ), - 0.45 * dt, 0.45 * dt );
-			const sp = this.state === 'play' || this.state === 'cinema' ? T.speed * ( this.state === 'cinema' ? 0.8 : 1 ) : 0;
+			let sp = this.state === 'play' || this.state === 'cinema' ? T.speed * ( this.state === 'cinema' ? 0.8 : 1 ) : 0;
+			if ( e.anchored ) sp = 0;
+			else if ( e.flee ) sp = 6.4;
+			else if ( e.hunter && direct ) sp *= 0.6;
 			e.x += Math.sin( e.yaw ) * sp * dt;
 			e.z += Math.cos( e.yaw ) * sp * dt;
 
@@ -784,7 +1084,7 @@ export class NavalChapter {
 			}
 
 			// boarding attempt
-			if ( dist < 22 && this.state === 'play' ) {
+			if ( dist < 22 && this.state === 'play' && ! e.anchored ) {
 
 				e.boardT += dt;
 				if ( e.boardT > 1 ) {
@@ -798,7 +1098,7 @@ export class NavalChapter {
 			}
 
 			// musket volleys (조총) & fire arrows
-			if ( this.state !== 'play' ) continue;
+			if ( this.state !== 'play' || e.anchored ) continue;
 			e.fireCd -= dt;
 			if ( dist < T.range && e.fireCd <= 0 ) {
 
@@ -946,13 +1246,17 @@ export class NavalChapter {
 		const blips = [];
 		for ( const a of this.allies ) blips.push( { x: a.x, z: a.z, color: '#5b8fd9', size: 4 } );
 		for ( const e of this.enemies ) if ( e.state === 'alive' ) blips.push( { x: e.x, z: e.z, color: e.type === 'boss' ? '#ff3b2f' : '#e0553f', size: e.type === 'boss' ? 7 : 3.5 } );
+		for ( const r of this.rafts ) if ( r.state === 'wait' ) blips.push( { x: r.x, z: r.z, color: r.danger > 0 ? '#ffb0a0' : '#ffffff', size: 4, ring: true, edge: true } );
+		if ( this.markerPos ) blips.push( { x: this.markerPos.x, z: this.markerPos.z, color: this.escape ? '#ff6a4a' : '#f2c14e', size: 6, ring: true, edge: true } );
 		this.hud.drawMinimap( p.x, p.z, p.yaw, 420, blips, ISLANDS );
 
 	}
 
-	finish( win ) {
+	finish( win, reason = '' ) {
 
 		if ( this.state !== 'play' ) return;
+		this.reason = reason;
+		this.setMarker( null );
 		this.state = 'ended';
 		this.sound.setDrums( false );
 		this.touch.show( false );
@@ -964,13 +1268,18 @@ export class NavalChapter {
 
 		} else {
 
-			this.hud.banner( '귀선 침몰', '거북선이 쓰러졌다…', 4 );
-			this.sound.explosion( 0 );
-			this.fx.explosion( this.player.obj.position.clone().add( new THREE.Vector3( 0, 3, 0 ) ), 2 );
+			const sunk = this.player.hp <= 0;
+			this.hud.banner( sunk ? '귀선 침몰' : '임무 실패', reason, 4 );
+			if ( sunk ) {
+
+				this.sound.explosion( 0 );
+				this.fx.explosion( this.player.obj.position.clone().add( new THREE.Vector3( 0, 3, 0 ) ), 2 );
+
+			}
 
 		}
 
-		setTimeout( () => this.onEnd( { win, stats: this.stats } ), 3800 );
+		setTimeout( () => this.onEnd( { win, stats: this.stats, reason, mission: this.mission } ), 3800 );
 
 	}
 
