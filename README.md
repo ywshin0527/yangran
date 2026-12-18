@@ -4,6 +4,9 @@
 **Three.js r187 `WebGPURenderer` + TSL(Three Shading Language)** 로 만들었고, WebGPU를 지원하지 않는 브라우저에서는 자동으로 WebGL 2로 대체 렌더링합니다.
 외부 3D 모델·텍스처·사운드 파일 없이 모든 모델, 텍스처, 효과음을 코드로 생성합니다.
 
+![한산도 대첩](docs/screenshot-naval.png)
+![남한산성](docs/screenshot-siege.png)
+
 ## 실행
 
 ```bash
