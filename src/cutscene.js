@@ -40,6 +40,8 @@ export class Cutscene {
 		const title = $( 'cineTitle' );
 		title.classList.remove( 'on' );
 		this.titleShown = false;
+		const map = $( 'mapStory' );
+		if ( map && ! s.noFade ) map.classList.remove( 'on' );
 		if ( s.onStart ) s.onStart();
 		if ( this.sound && this.i > 0 ) this.sound.drum( false, 0, 0.5 );
 
@@ -70,8 +72,9 @@ export class Cutscene {
 
 		// fade to black at shot edges
 		const edge = 0.45;
-		const fin = Math.max( 0, 1 - this.t / edge );
-		const fout = this.i < this.shots.length - 1 ? Math.max( 0, 1 - ( s.dur - this.t ) / edge ) : 0;
+		const prev = this.shots[ this.i - 1 ], nxt = this.shots[ this.i + 1 ];
+		const fin = prev && prev.noFade && s.noFade ? 0 : Math.max( 0, 1 - this.t / edge );
+		const fout = nxt && ! ( nxt.noFade && s.noFade ) ? Math.max( 0, 1 - ( s.dur - this.t ) / edge ) : 0;
 		$( 'cineFade' ).style.opacity = Math.max( fin, fout );
 
 		if ( this.t >= s.dur ) this.next();
@@ -90,10 +93,12 @@ export class Cutscene {
 		this.done = true;
 		$( 'cineFade' ).style.opacity = 0;
 		this.el.classList.add( 'out' );
+		const map = $( 'mapStory' );
 		setTimeout( () => {
 
 			this.el.classList.add( 'hidden' );
 			$( 'cineTitle' ).classList.remove( 'on' );
+			if ( map ) map.classList.remove( 'on' );
 
 		}, 600 );
 		this.onEnd();

@@ -1077,4 +1077,71 @@ export function pineGeometry() {
 
 }
 
+
+/** 피란민 — white-robed commoner (topknot or headscarf) */
+export function villager() {
+
+	const woman = Math.random() < 0.45;
+	const robe = mat( 'vrobe' + ( woman ? 'w' : 'm' ), () => std( woman ? 0xe6dccb : 0xdcd6c6 ) );
+	const trim = mat( 'vtrim', () => std( 0x9d8a6a ) );
+	const rig = humanoid( {
+		robe, trim, faceStyle: woman || Math.random() < 0.5 ? 'joseon' : 'joseonBeard', hat: ( h ) => {
+
+			if ( woman ) {
+
+				const scarf = mesh( geo( 'vscarf', () => new THREE.SphereGeometry( 0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62 ) ), mat( 'vscarfm', () => std( 0xb8ad97 ) ), 0, - 0.12, - 0.01, h );
+				scarf.scale.set( 1, 1.15, 1.08 );
+
+			} else {
+
+				mesh( geo( 'vtopknot', () => new THREE.SphereGeometry( 0.06, 8, 6 ) ), materials.black, 0, - 0.02, - 0.02, h );
+				mesh( geo( 'vband', () => new THREE.TorusGeometry( 0.145, 0.018, 4, 14 ) ), materials.black, 0, - 0.08, 0, h ).rotation.x = Math.PI / 2;
+
+			}
+
+		},
+	} );
+	return rig;
+
+}
+
+/** 뗏목 — refugee raft with waving villagers */
+export function refugeeRaft( n = 3 ) {
+
+	const root = new THREE.Group();
+	const logMat = materials.darkWood;
+	const logGeo = geo( 'raftLog', () => {
+
+		const c = new THREE.CylinderGeometry( 0.28, 0.28, 6.2, 8 );
+		c.rotateX( Math.PI / 2 );
+		return c;
+
+	} );
+	for ( let i = 0; i < 7; i ++ ) mesh( logGeo, logMat, ( i - 3 ) * 0.56, 0, ( Math.random() - 0.5 ) * 0.5, root );
+	for ( const z of [ - 2.2, 0, 2.2 ] ) mesh( geo( 'raftBar', () => new THREE.BoxGeometry( 4.2, 0.14, 0.22 ) ), logMat, 0, 0.3, z, root );
+	// bundles & a little mast with a white cloth for signalling
+	mesh( geo( 'raftBundle', () => new THREE.BoxGeometry( 0.8, 0.5, 0.7 ) ), mat( 'bundle', () => std( 0x8a7656 ) ), 1.1, 0.55, - 2.0, root );
+	mesh( geo( 'raftMast', () => new THREE.CylinderGeometry( 0.05, 0.06, 3.2, 6 ) ), logMat, - 1.4, 1.9, - 2.3, root );
+	const cloth = mesh( geo( 'raftCloth', () => new THREE.PlaneGeometry( 1.1, 0.8 ) ), mat( 'raftClothM', () => std( 0xf2ede0, { side: THREE.DoubleSide } ) ), - 0.85, 3.0, - 2.3, root );
+	const people = [];
+	for ( let i = 0; i < n; i ++ ) {
+
+		const v = villager();
+		v.root.position.set( ( i - ( n - 1 ) / 2 ) * 1.2, 0.36, 0.6 + ( i % 2 ) * 0.9 );
+		v.root.rotation.y = ( Math.random() - 0.5 ) * 1.2;
+		root.add( v.root );
+		people.push( v );
+
+	}
+
+	root.traverse( ( o ) => {
+
+		if ( o.isMesh ) o.castShadow = true;
+
+	} );
+	root.userData = { people, cloth };
+	return root;
+
+}
+
 export { std, mesh, mat };
