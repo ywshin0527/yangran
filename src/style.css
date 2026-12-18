@@ -273,13 +273,13 @@ body.touch #crosshair { pointer-events: none; }
 	}
 }
 
-/* compact thumb cluster (overrides grid above) */
-#tbtns { display: block; width: 190px; height: 180px; bottom: 14px; }
-#tbtns .tbtn { position: absolute; width: 62px; height: 62px; font-size: 13px; }
-#tbtns .tbtn.big { width: 84px; height: 84px; font-size: 16px; right: 0; bottom: 0; }
-#tbtns .tbtn:nth-child(2) { right: 94px; bottom: 0; }
-#tbtns .tbtn:nth-child(3) { right: 6px; bottom: 96px; }
-#tbtns .tbtn:nth-child(4) { right: 84px; bottom: 76px; }
-#stick { width: 130px; height: 130px; bottom: 18px; }
-#knob { width: 54px; height: 54px; margin: -27px; }
+/* tight thumb cluster: one big fire button with the others hugging it */
+#tbtns { display: block; width: 176px; height: 176px; bottom: 16px; right: max(14px, env(safe-area-inset-right)); }
+#tbtns .tbtn { position: absolute; width: 56px; height: 56px; font-size: 12px; }
+#tbtns .tbtn.big { width: 82px; height: 82px; font-size: 16px; right: 0; bottom: 0; }
+#tbtns .tbtn:nth-child(2) { right: 86px; bottom: 6px; }
+#tbtns .tbtn:nth-child(3) { right: 72px; bottom: 66px; }
+#tbtns .tbtn:nth-child(4) { right: 12px; bottom: 88px; }
+#stick { width: 124px; height: 124px; bottom: 18px; }
+#knob { width: 52px; height: 52px; margin: -26px; }
 body.touch #rendererTag { display: none; }
