@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { attribute, uniform, vec3, sin, cos, mod, positionGeometry, float } from 'three/tsl';
 import { FX, fbm, rand, clamp, canvasTexture } from './fx.js';
+import { V, lerpV } from './cutscene.js';
 import { qingSoldier, qingCavalry, joseonSoldier, hongipo, pavilion, pineGeometry, materials, std, mesh } from './models.js';
 
 const G = 9.8;
@@ -34,9 +35,9 @@ const BANNERS = [ 'yellow', 'white', 'red', 'blue' ];
 
 export class SiegeChapter {
 
-	constructor( { engine, input, sound, hud } ) {
+	constructor( { engine, input, sound, hud, touch } ) {
 
-		this.engine = engine; this.input = input; this.sound = sound; this.hud = hud;
+		this.engine = engine; this.input = input; this.sound = sound; this.hud = hud; this.touch = touch;
 		this.onEnd = () => {};
 		this.t = 0;
 		const scene = this.scene = new THREE.Scene();
@@ -480,8 +481,105 @@ export class SiegeChapter {
 			this.sound.setAmbient( 'wind' );
 			this.sound.setDrums( true );
 			this.hud.banner( '남한산성', '1636년 12월 · 혹한 속의 농성', 3.5 );
+			this.touch.setLayout( '조준', [
+				{ label: '활', target: 'mouse:left', big: true, skill: 0 },
+				{ label: '신기전', target: 'KeyF', skill: 1 },
+				{ label: '확대', target: 'mouse:right' },
+			] );
+			this.touch.show( true );
+
+		} else if ( mode === 'cinema' ) {
+
+			this.hud.show( false );
+			this.sound.setAmbient( 'wind' );
+			for ( let k = 0; k < 34; k ++ ) {
+
+				this.spawnEnemy( k < 8 ? 'cav' : k < 14 ? 'ladder' : 'inf' );
+				const e = this.enemies[ this.enemies.length - 1 ];
+				e.x = rand( - 90, 90 ); e.z = rand( - 330, - 230 ) - ( e.type === 'cav' ? 40 : 0 );
+				e.tx = e.x * 0.6;
+
+			}
 
 		}
+
+	}
+
+	/** Animated story shots (남한산성 prologue) */
+	cinemaShots() {
+
+		const lead = () => this.enemies.find( ( e ) => e.state === 'march' && e.type === 'cav' ) || this.enemies.find( ( e ) => e.state !== 'dead' ) || { x: 0, y: 10, z: - 200 };
+		return [
+			{ dur: 7, text: '임진왜란이 끝나고 40여 년. 만주에서 일어난 후금은 국호를 청(淸)으로 고치고, 조선에 군신(君臣)의 예를 요구하였다.',
+				cam: ( u, c ) => {
+
+					c.position.copy( lerpV( V( 260, 110, - 620 ), V( 90, 80, - 520 ), u ) );
+					c.lookAt( 0, 15, - 260 );
+
+				} },
+			{ dur: 7.5, text: '1636년 12월, 청 태종 홍타이지가 대군을 이끌고 얼어붙은 압록강을 건넜다. 팔기군의 깃발이 눈 덮인 산하를 뒤덮었다.',
+				cam: ( u, c ) => {
+
+					const e = lead();
+					c.position.set( e.x + 9 - u * 4, e.y + 2.6, e.z + 14 - u * 3 );
+					c.lookAt( e.x - 3, e.y + 1.8, e.z - 6 );
+
+				} },
+			{ dur: 7, text: '강화도로 향하던 인조는 길이 막혀 남한산성으로 들어갔다. 성 안의 군사는 1만 3천여 명, 식량은 50일 치뿐이었다.',
+				cam: ( u, c ) => {
+
+					c.position.copy( lerpV( V( 78, 16, - 42 ), V( 66, 36, - 30 ), u ) );
+					c.lookAt( 52, 26 + u * 3, 0 );
+
+				} },
+			{ dur: 8, text: '혹한 속의 농성이 시작되었다. 성첩의 궁수들이 활시위를 당긴다.', title: [ '남한산성', '제2장 · 1636 병자호란' ], titleAt: 0.4,
+				onStart: () => {
+
+					this.cineAllies = true;
+
+				},
+				cam: ( u, c ) => {
+
+					c.position.copy( lerpV( V( - 34, WALL_TOP + 3.2, 5 ), V( - 12, WALL_TOP + 2.2, 2 ), u ) );
+					c.lookAt( lerpV( V( - 20, 18, - 120 ), V( 0, 14, - 160 ), u ) );
+
+				} },
+		];
+
+	}
+
+	/** switch the finished battle into the epilogue cutscene */
+	beginEnding() {
+
+		this.state = 'cinema';
+		this.cineAllies = false;
+		this.hud.show( false );
+		this.touch.show( false );
+		this.sound.setAmbient( 'wind' );
+		return [
+			{ dur: 8.5, text: '그대는 성벽을 지켜냈다. 그러나 실제 역사에서 남한산성의 싸움은 칼이 아닌 굶주림과 추위로 끝이 났다.',
+				cam: ( u, c ) => {
+
+					c.position.copy( lerpV( V( 0, EYE, - 1.6 ), V( 10, 55, 70 ), u ) );
+					c.lookAt( lerpV( V( 0, EYE - 2, - 60 ), V( 0, 22, - 40 ), u ) );
+
+				} },
+			{ dur: 9, text: '47일의 농성 끝에 강화도마저 함락되자, 1637년 1월 30일 인조는 성문을 나와 삼전도에서 청 태종에게 항복하였다 — 삼전도의 굴욕.',
+				cam: ( u, c ) => {
+
+					const a = - 0.8 + u * 1.2;
+					c.position.set( Math.sin( a ) * 170, 95 - u * 15, Math.cos( a ) * 170 - 40 );
+					c.lookAt( 0, 24, - 20 );
+
+				} },
+			{ dur: 9, text: '임진왜란과 병자호란, 두 번의 큰 전란은 끝났다. 그러나 바다와 성벽에서 끝까지 싸운 이름 없는 이들의 이야기는 지금도 전해진다.', title: [ '兩亂', '양란 · 1592 — 1637' ], titleAt: 0.4,
+				cam: ( u, c ) => {
+
+					c.position.copy( lerpV( V( 80, 34, - 30 ), V( 64, 31, - 15 ), u ) );
+					c.lookAt( 52, 29, 0 );
+
+				} },
+		];
 
 	}
 
@@ -726,6 +824,9 @@ export class SiegeChapter {
 			const sens = 0.0022 * ( 1 - this.zoom * 0.55 );
 			this.look.yaw -= input.mouse.dx * sens;
 			this.look.pitch -= input.mouse.dy * sens;
+			const ax = input.axis;
+			this.look.yaw -= ax.x * dt * 1.4 * ( 1 - this.zoom * 0.6 );
+			this.look.pitch += ax.y * dt * 0.9 * ( 1 - this.zoom * 0.6 );
 			if ( input.down( 'ArrowLeft' ) || input.down( 'KeyA' ) ) this.look.yaw += dt * 1.2;
 			if ( input.down( 'ArrowRight' ) || input.down( 'KeyD' ) ) this.look.yaw -= dt * 1.2;
 			if ( input.down( 'ArrowUp' ) || input.down( 'KeyW' ) ) this.look.pitch += dt * 0.8;
@@ -781,6 +882,7 @@ export class SiegeChapter {
 
 			this.hud.setCrosshair( true, this.draw );
 			this.hud.updateSkills( [ this.reload / 0.35, this.cdRocket / 16 ] );
+			this.touch.updateCooldowns( [ this.reload / 0.35, this.cdRocket / 16 ] );
 
 			// waves
 			while ( this.spawnQueue.length && this.spawnQueue[ 0 ].at <= this.t ) {
@@ -834,10 +936,14 @@ export class SiegeChapter {
 
 		}
 
-		cam.rotation.set( this.look.pitch, this.look.yaw, 0 );
-		// lean over the parapet when looking down
-		const lean = clamp( ( - this.look.pitch - 0.25 ) * 1.6, 0, 1 );
-		cam.position.set( this.basePos.x - Math.sin( this.look.yaw ) * lean * 0.8, this.basePos.y + lean * 0.45, this.basePos.z - Math.cos( this.look.yaw ) * lean * 0.8 );
+		if ( this.state !== 'cinema' ) {
+
+			cam.rotation.set( this.look.pitch, this.look.yaw, 0 );
+			// lean over the parapet when looking down
+			const lean = clamp( ( - this.look.pitch - 0.25 ) * 1.6, 0, 1 );
+			cam.position.set( this.basePos.x - Math.sin( this.look.yaw ) * lean * 0.8, this.basePos.y + lean * 0.45, this.basePos.z - Math.cos( this.look.yaw ) * lean * 0.8 );
+
+		}
 		// bow sway & draw
 		const breath = Math.sin( this.t * 1.3 ) * 0.004;
 		this.bow.position.set( 0.2 - this.draw * 0.05, - 0.15 + breath + this.draw * 0.03, - 0.55 + this.draw * 0.03 );
@@ -900,7 +1006,7 @@ export class SiegeChapter {
 
 			}
 
-			if ( this.state !== 'play' ) continue;
+			if ( this.state !== 'play' && this.state !== 'cinema' ) continue;
 
 			if ( e.state === 'march' ) {
 
@@ -966,7 +1072,8 @@ export class SiegeChapter {
 				r.armR.rotation.x = - 2.6 - Math.sin( e.t * 6 ) * 0.4;
 				r.legL.rotation.x = Math.sin( e.t * 6 ) * 0.6;
 				r.legR.rotation.x = - Math.sin( e.t * 6 ) * 0.6;
-				if ( e.climb >= 1 ) {
+				if ( e.climb >= 1 && this.state === 'cinema' ) e.climb = 0.95;
+				else if ( e.climb >= 1 ) {
 
 					this.damageFortress( 7 );
 					this.hud.banner( '', '적이 성벽을 넘었다!', 1.5 );
@@ -1056,7 +1163,7 @@ export class SiegeChapter {
 
 			a.anim = Math.max( 0, a.anim - dt );
 			a.rig.armR.rotation.x = - 1.2 + a.anim * 0.8;
-			if ( this.state !== 'play' ) continue;
+			if ( this.state !== 'play' && ! ( this.state === 'cinema' && this.cineAllies ) ) continue;
 			a.cd -= dt;
 			if ( a.cd > 0 ) continue;
 			a.cd = rand( 2.8, 5.5 );
@@ -1257,6 +1364,7 @@ export class SiegeChapter {
 		this.state = 'ended';
 		this.sound.setDrums( false );
 		this.input.exitLock();
+		this.touch.show( false );
 		this.hud.setCrosshair( false );
 		this.hud.setBoss( null );
 		if ( win ) {

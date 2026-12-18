@@ -190,3 +190,96 @@ html, body {
 	background: rgba(0,0,0,.5); color: var(--paper); border: 1px solid rgba(212,166,58,.6); font-size: 15px;
 }
 #muteBtn.off { text-decoration: line-through; opacity: .6; }
+
+/* ---------- cinematic story (letterbox) ---------- */
+#cine { position: fixed; inset: 0; z-index: 15; pointer-events: none; transition: opacity .6s; }
+#cine.out { opacity: 0; }
+#cine .lb { position: absolute; left: 0; right: 0; height: 11vh; background: #000; animation: lbIn 1s ease both; }
+#cine .lb.top { top: 0; }
+#cine .lb.bottom { bottom: 0; }
+@keyframes lbIn { from { height: 0; } }
+#cineFade { position: absolute; inset: 0; background: #000; opacity: 0; }
+#cineSub {
+	position: absolute; left: 50%; bottom: calc(11vh + 22px); transform: translateX(-50%);
+	width: min(860px, 88vw); text-align: center; font-size: clamp(15px, 2.2vw, 21px); line-height: 1.75;
+	text-shadow: 0 2px 10px #000, 0 0 3px #000; min-height: 3.5em; word-break: keep-all;
+}
+#cineTitle { position: absolute; top: 34%; left: 0; right: 0; text-align: center; opacity: 0; transform: scale(1.06); transition: opacity 1.4s, transform 3s ease-out; }
+#cineTitle.on { opacity: 1; transform: scale(1); }
+#cineTitleMain { font-family: var(--brush); font-size: clamp(56px, 11vw, 120px); text-shadow: 0 6px 40px rgba(0,0,0,.9); }
+#cineTitleSub { letter-spacing: .4em; color: var(--gold); text-shadow: 0 2px 8px #000; font-size: clamp(12px, 1.6vw, 16px); }
+#cineSkip {
+	position: absolute; right: 18px; bottom: calc(11vh - 46px); pointer-events: auto; cursor: pointer;
+	background: transparent; color: rgba(239,230,210,.75); border: 1px solid rgba(239,230,210,.35); padding: 6px 14px;
+	font-family: var(--serif); font-size: 13px; letter-spacing: .1em;
+}
+#cineSkip:hover { color: #fff; border-color: var(--gold); }
+
+/* ---------- touch controls ---------- */
+#touch { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+#stick {
+	position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: 26px; width: 150px; height: 150px; border-radius: 50%;
+	background: radial-gradient(circle, rgba(239,230,210,.08), rgba(239,230,210,.18)); border: 2px solid rgba(212,166,58,.55);
+	pointer-events: auto; touch-action: none;
+}
+#stick::after { content: attr(data-label); position: absolute; top: -22px; left: 0; right: 0; text-align: center; font-size: 12px; opacity: .7; }
+#stick.on { border-color: var(--gold); }
+#knob {
+	position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px; border-radius: 50%;
+	background: radial-gradient(circle at 35% 35%, #e9c86a, #a8281e); box-shadow: 0 4px 14px rgba(0,0,0,.5);
+}
+#stick:not(.on) #knob { transition: transform .15s; }
+#tbtns {
+	position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: 22px; width: 220px; height: 200px;
+	display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; place-items: center;
+}
+.tbtn {
+	--cd: 0; position: relative; width: 74px; height: 74px; border-radius: 50%; pointer-events: auto; touch-action: none;
+	background: rgba(15,12,9,.55); border: 2px solid rgba(212,166,58,.7); color: var(--paper);
+	font-family: var(--serif); font-weight: 900; font-size: 15px; overflow: hidden; -webkit-user-select: none; user-select: none;
+}
+.tbtn.big { width: 96px; height: 96px; font-size: 19px; background: rgba(168,40,30,.6); grid-row: span 2; }
+.tbtn span { position: relative; z-index: 1; }
+.tbtn i { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.6) calc(var(--cd) * 1turn), transparent 0); }
+.tbtn.on { transform: scale(.92); border-color: #fff; background: rgba(212,166,58,.45); }
+
+body.touch #skills, body.touch #hint { display: none; }
+body.touch #status { bottom: auto; top: 54px; left: 14px; width: 220px; }
+body.touch #score { bottom: auto; top: 76px; left: 14px; font-size: 12px; }
+body.touch #minimap { width: 120px; height: 120px; top: 12px; right: 12px; }
+body.touch #muteBtn { bottom: auto; top: 12px; right: 140px; }
+body.touch #crosshair { pointer-events: none; }
+
+/* ---------- small screens ---------- */
+@media (max-width: 760px), (max-height: 500px) {
+	.title-wrap { left: 4vw; gap: 18px; }
+	.title-main { font-size: min(30vh, 120px); }
+	.title-side h1 { font-size: 28px; }
+	.title-side p { font-size: 13px; }
+	.chapter-card { padding: 8px 12px; }
+	.chapter-card .num { font-size: 28px; width: 36px; }
+	.scroll { padding: 26px 22px 22px; }
+	.scroll h2 { font-size: 26px; }
+	.scroll .story { font-size: 14px; line-height: 1.8; }
+	.scroll .controls { font-size: 12px; }
+	#bannerTitle { font-size: 48px; }
+	#objective { font-size: 14px; }
+	#chapterLabel { font-size: 10px; letter-spacing: .2em; }
+}
+@media (orientation: portrait) and (pointer: coarse) {
+	body.touch::after {
+		content: '화면을 가로로 돌리면 더 크게 즐길 수 있습니다 ⟳'; position: fixed; top: 0; left: 0; right: 0; z-index: 40;
+		background: rgba(168,40,30,.85); text-align: center; padding: 6px; font-size: 12px; pointer-events: none;
+	}
+}
+
+/* compact thumb cluster (overrides grid above) */
+#tbtns { display: block; width: 190px; height: 180px; bottom: 14px; }
+#tbtns .tbtn { position: absolute; width: 62px; height: 62px; font-size: 13px; }
+#tbtns .tbtn.big { width: 84px; height: 84px; font-size: 16px; right: 0; bottom: 0; }
+#tbtns .tbtn:nth-child(2) { right: 94px; bottom: 0; }
+#tbtns .tbtn:nth-child(3) { right: 6px; bottom: 96px; }
+#tbtns .tbtn:nth-child(4) { right: 84px; bottom: 76px; }
+#stick { width: 130px; height: 130px; bottom: 18px; }
+#knob { width: 54px; height: 54px; margin: -27px; }
+body.touch #rendererTag { display: none; }

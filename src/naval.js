@@ -3,6 +3,7 @@ import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { Ocean } from './ocean.js';
 import { FX, rand, clamp, angleDiff } from './fx.js';
 import { turtleShip, panokseon, sekibune, atakebune, island, animateOars } from './models.js';
+import { V, lerpV } from './cutscene.js';
 
 const G = 9.8;
 const _v = new THREE.Vector3();
@@ -38,9 +39,10 @@ const ISLANDS = [
 
 export class NavalChapter {
 
-	constructor( { engine, input, sound, hud } ) {
+	constructor( { engine, input, sound, hud, touch } ) {
 
-		this.engine = engine; this.input = input; this.sound = sound; this.hud = hud;
+		this.engine = engine; this.input = input; this.sound = sound; this.hud = hud; this.touch = touch;
+		this.cineFire = false;
 		this.onEnd = () => {};
 		this.t = 0;
 
@@ -156,8 +158,86 @@ export class NavalChapter {
 			this.sound.setAmbient( 'sea' );
 			this.sound.setDrums( true );
 			this.hud.banner( '한산도 대첩', '1592년 음력 7월 8일 · 견내량', 3.5 );
+			this.touch.setLayout( '노 · 키', [
+				{ label: '용두포', target: 'Space', big: true, skill: 0 },
+				{ label: '좌현', target: 'KeyQ', skill: 1 },
+				{ label: '우현', target: 'KeyE', skill: 2 },
+				{ label: '돌격', target: 'ShiftLeft', skill: 3 },
+			] );
+			this.touch.show( true );
+
+		} else if ( mode === 'cinema' ) {
+
+			// show fleet for the animated story
+			this.hud.show( false );
+			this.sound.setAmbient( 'sea' );
+			[ 'seki', 'kobaya', 'seki', 'seki', 'kobaya', 'seki', 'seki', 'kobaya', 'seki' ].forEach( ( type, k ) => {
+
+				const T = TYPES[ type ];
+				const obj = T.make();
+				const x = - 100 + ( k % 5 ) * 50 + rand( - 10, 10 ), z = - 300 - Math.floor( k / 5 ) * 45 + rand( - 10, 10 );
+				this.scene.add( obj );
+				this.enemies.push( { obj, type, x, z, yaw: 0, speed: T.speed, hp: T.hp, maxHp: T.hp, dims: obj.userData.dims, fireCd: 99, cannonCd: 99, state: 'alive', sinkT: 0, roll: 0, circleDir: k % 2 ? 1 : - 1, boardT: 0 } );
+
+			} );
+			const boss = atakebune();
+			this.scene.add( boss );
+			this.enemies.push( { obj: boss, type: 'boss', x: 0, z: - 420, yaw: 0, speed: TYPES.boss.speed, hp: 999, maxHp: 999, dims: boss.userData.dims, fireCd: 99, cannonCd: 99, state: 'alive', sinkT: 0, roll: 0, circleDir: 1, boardT: 0 } );
 
 		}
+
+	}
+
+	/** Animated story shots (한산도) */
+	cinemaShots() {
+
+		const p = this.player;
+		const lead = () => this.enemies.find( ( e ) => e.state === 'alive' && e.type !== 'boss' ) || this.enemies[ 0 ];
+		return [
+			{ dur: 7, text: '1592년 4월, 도요토미 히데요시가 보낸 왜군 15만여 명이 부산포에 상륙하였다. 임진왜란의 시작이었다.',
+				cam: ( u, c ) => {
+
+					c.position.copy( lerpV( V( - 380, 170, 260 ), V( - 220, 120, 120 ), u ) );
+					c.lookAt( 0, 0, - 220 );
+
+				} },
+			{ dur: 7, text: '왜군은 불과 20일 만에 한양을 함락하였고, 임금은 북쪽으로 피란길에 올랐다. 이제 왜 수군이 남해를 돌아 서해로 나아가려 한다.',
+				cam: ( u, c ) => {
+
+					const e = lead();
+					c.position.set( e.x + 34 - u * 10, 7 + u * 2, e.z + 46 - u * 20 );
+					c.lookAt( e.x - 10, 4, e.z - 30 );
+
+				} },
+			{ dur: 7, text: '그러나 남해의 바다에는 전라좌수사 이순신의 조선 수군이 있었다. 판옥선의 높은 갑판에는 천자·지자총통이 줄지어 있었다.',
+				cam: ( u, c ) => {
+
+					c.position.copy( lerpV( V( - 240, 15, - 20 ), V( - 70, 11, 25 ), u ) );
+					c.lookAt( lerpV( V( - 166, 6, - 156 ), V( 0, 6, - 60 ), u ) );
+
+				} },
+			{ dur: 8, text: '음력 7월 8일, 한산도 앞바다. 적을 넓은 바다로 끌어낸 조선 수군이 학이 날개를 펼치듯 에워쌌다 — 학익진(鶴翼陣).',
+				onStart: () => {
+
+					this.cineFire = true;
+
+				},
+				cam: ( u, c ) => {
+
+					c.position.copy( lerpV( V( 0, 300, 10 ), V( 0, 230, - 70 ), u ) );
+					c.lookAt( 0, 0, - 190 );
+
+				} },
+			{ dur: 8, text: '그리고 그 선봉에, 쇠못 박힌 등판과 용머리를 두른 돌격선 — 거북선이 있었다.', title: [ '한산도 대첩', '제1장 · 1592 임진왜란' ], titleAt: 0.45,
+				cam: ( u, c ) => {
+
+					const fx = Math.sin( p.yaw ), fz = Math.cos( p.yaw );
+					const d = 38 - u * 20, side = 12 - u * 5;
+					c.position.set( p.x + fx * d + fz * side, 3.5 + u * 1.5, p.z + fz * d - fx * side );
+					c.lookAt( p.x + fx * 6, 4, p.z + fz * 6 );
+
+				} },
+		];
 
 	}
 
@@ -323,12 +403,14 @@ export class NavalChapter {
 
 			this.stats.time += dt;
 			// --- player controls
-			let thr = 0;
+			const ax = input.axis;
+			let thr = ax.y;
 			if ( input.down( 'KeyW' ) || input.down( 'ArrowUp' ) ) thr += 1;
 			if ( input.down( 'KeyS' ) || input.down( 'ArrowDown' ) ) thr -= 1;
-			let turn = 0;
+			let turn = - ax.x;
 			if ( input.down( 'KeyA' ) || input.down( 'ArrowLeft' ) ) turn += 1;
 			if ( input.down( 'KeyD' ) || input.down( 'ArrowRight' ) ) turn -= 1;
+			thr = clamp( thr, - 1, 1 ); turn = clamp( turn, - 1, 1 );
 
 			if ( ( input.hit( 'ShiftLeft' ) || input.hit( 'ShiftRight' ) ) && p.cdRam <= 0 ) {
 
@@ -339,7 +421,7 @@ export class NavalChapter {
 			}
 
 			const maxSpeed = p.boost > 0 ? 17 : 10;
-			const target = thr > 0 ? maxSpeed : thr < 0 ? - 3 : ( p.boost > 0 ? maxSpeed : p.speed * 0.98 );
+			const target = p.boost > 0 ? maxSpeed : thr > 0.1 ? maxSpeed * thr : thr < - 0.1 ? 3 * thr : p.speed * 0.98;
 			p.speed += clamp( target - p.speed, - 4 * dt, ( p.boost > 0 ? 10 : 2.6 ) * dt );
 			const turnRate = 0.55 * clamp( Math.abs( p.speed ) / 5 + 0.25, 0.25, 1.2 );
 			p.yaw += turn * turnRate * dt * Math.sign( p.speed || 1 );
@@ -367,7 +449,9 @@ export class NavalChapter {
 
 			}
 
-			this.hud.updateSkills( [ p.cdFront / 0.75, p.cdPort / 3.5, p.cdStar / 3.5, p.cdRam / 12 ] );
+			const cds = [ p.cdFront / 0.75, p.cdPort / 3.5, p.cdStar / 3.5, p.cdRam / 12 ];
+			this.hud.updateSkills( cds );
+			this.touch.updateCooldowns( cds );
 
 			// regen when out of combat
 			p.lastHit += dt;
@@ -408,6 +492,12 @@ export class NavalChapter {
 			this.hud.setScore( `격침 ${this.stats.kills} · 점수 ${this.stats.score}` );
 
 			if ( p.hp <= 0 ) this.finish( false );
+
+		} else if ( this.state === 'cinema' ) {
+
+			p.speed = 5;
+			p.x += Math.sin( p.yaw ) * p.speed * dt;
+			p.z += Math.cos( p.yaw ) * p.speed * dt;
 
 		} else if ( this.state === 'attract' ) {
 
@@ -511,7 +601,8 @@ export class NavalChapter {
 	updateCamera( dt ) {
 
 		const p = this.player, c = this.cam, input = this.input, cam = this.camera;
-		if ( this.state === 'attract' ) {
+		if ( this.state === 'cinema' ) return;
+		if ( this.state === 'attract' || this.state === 'ended' ) {
 
 			const a = this.t * 0.06;
 			cam.position.set( p.x + Math.sin( a ) * 70, 18 + Math.sin( this.t * 0.2 ) * 3, p.z + Math.cos( a ) * 70 );
@@ -520,7 +611,7 @@ export class NavalChapter {
 
 		}
 
-		if ( input.mouse.right ) {
+		if ( input.mouse.right || input.looking ) {
 
 			c.yawOff -= input.mouse.dx * 0.005;
 			c.pitch = clamp( c.pitch + input.mouse.dy * 0.003, 0.05, 1.2 );
@@ -553,7 +644,7 @@ export class NavalChapter {
 			this.shipPose( a, a.obj.userData.dims );
 			animateOars( a.obj, this.t + a.x, 1 );
 			for ( const f of a.obj.userData.flags ) f.userData.wave( this.t + a.z );
-			if ( this.state !== 'play' ) continue;
+			if ( this.state !== 'play' && ! ( this.state === 'cinema' && this.cineFire ) ) continue;
 			a.cd -= dt;
 			if ( a.cd > 0 ) continue;
 			// fire at nearest enemy in range
@@ -639,7 +730,7 @@ export class NavalChapter {
 			}
 
 			e.yaw += clamp( angleDiff( e.yaw, desired ), - 0.45 * dt, 0.45 * dt );
-			const sp = this.state === 'play' ? T.speed : 0;
+			const sp = this.state === 'play' || this.state === 'cinema' ? T.speed * ( this.state === 'cinema' ? 0.8 : 1 ) : 0;
 			e.x += Math.sin( e.yaw ) * sp * dt;
 			e.z += Math.cos( e.yaw ) * sp * dt;
 
@@ -864,6 +955,7 @@ export class NavalChapter {
 		if ( this.state !== 'play' ) return;
 		this.state = 'ended';
 		this.sound.setDrums( false );
+		this.touch.show( false );
 		this.hud.setBoss( null );
 		if ( win ) {
 

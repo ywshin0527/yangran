@@ -1,5 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { Engine, Input } from './engine.js';
+import { Engine } from './engine.js';
+import { Input, isTouch } from './input.js';
+import { TouchControls } from './touch.js';
+import { Cutscene } from './cutscene.js';
 import { Sound } from './audio.js';
 import { HUD, showScreen, hideScreen } from './hud.js';
 import { NavalChapter } from './naval.js';
@@ -10,13 +13,21 @@ const engine = new Engine( canvas );
 const input = new Input( canvas );
 const sound = new Sound();
 const hud = new HUD();
-const ctx = { engine, input, sound, hud };
+const touch = new TouchControls( input );
+const ctx = { engine, input, sound, hud, touch };
+let cutscene = null;
 
 let chapter = null;
 let paused = false;
 const total = { ch1: null, ch2: null };
 
 function setChapter( C, mode ) {
+
+	if ( cutscene ) {
+
+		const c = cutscene; cutscene = null; c.onEnd = () => {}; c.skip();
+
+	}
 
 	if ( chapter ) chapter.dispose();
 	chapter = new C( ctx );
@@ -30,6 +41,7 @@ function setChapter( C, mode ) {
 function titleScreen() {
 
 	hud.show( false );
+	touch.show( false );
 	input.exitLock();
 	if ( ! ( chapter instanceof NavalChapter ) || chapter.state !== 'attract' ) setChapter( NavalChapter, 'attract' );
 	sound.setAmbient( 'sea' );
@@ -61,18 +73,43 @@ const CONTROLS1 = `
 	<kbd>SPACE · 좌클릭</kbd><span>용두포 — 뱃머리 정면 포격 (바다 위 고리가 탄착 지점)</span>
 	<kbd>Q / E</kbd><span>좌현 / 우현 일제사격 — 배를 옆으로 돌려 측면을 겨눠라</span>
 	<kbd>SHIFT</kbd><span>돌격 — 가속하여 쇠못 등판과 용머리로 적선을 들이받는다 (충파)</span>
-	<kbd>우클릭 드래그 · 휠</kbd><span>시점 회전 · 확대/축소</span>`;
+	<kbd>우클릭 드래그 · 휠</kbd><span>시점 회전 · 확대/축소</span>
+	${isTouch ? '<kbd>터치</kbd><span>왼쪽 조이스틱: 위로 밀면 전진, 좌우로 방향 전환 · 오른쪽 버튼: 용두포/좌현/우현/돌격 · 화면 드래그: 시점</span>' : ''}
+	<kbd>게임패드</kbd><span>왼쪽 스틱 이동 · 오른쪽 스틱 시점 · A/RT 용두포 · LB/RB 좌우현 · X 돌격</span>`;
 
 const CONTROLS2 = `
 	<kbd>마우스</kbd><span>시점 (화면 클릭 시 커서 고정, ESC 해제) · 방향키/WASD 도 가능</span>
 	<kbd>좌클릭 (누르기 → 놓기)</kbd><span>각궁 — 길게 당길수록 멀리, 세게 날아간다. 화살은 중력으로 떨어진다</span>
 	<kbd>우클릭</kbd><span>조준 (확대)</span>
 	<kbd>F</kbd><span>신기전 화차 — 조준한 곳에 로켓 화살 18발 일제 사격</span>
-	<kbd>아래를 보기</kbd><span>여장 너머로 몸을 내밀어 사다리를 오르는 적을 노려라</span>`;
+	<kbd>아래를 보기</kbd><span>여장 너머로 몸을 내밀어 사다리를 오르는 적을 노려라</span>
+	${isTouch ? '<kbd>터치</kbd><span>화면 드래그 또는 왼쪽 조이스틱으로 조준 · 「활」 버튼을 누르고 있다가 떼면 발사 · 신기전 · 확대</span>' : ''}
+	<kbd>게임패드</kbd><span>스틱 조준 · RT 활 당기기/놓기 · LT 확대 · Y/B 신기전</span>`;
+
+function playCutscene( shots, next ) {
+
+	hideScreen();
+	hud.show( false );
+	touch.show( false );
+	cutscene = new Cutscene( chapter.camera, shots, { sound, onEnd: () => {
+
+		cutscene = null;
+		next();
+
+	} } );
+
+}
 
 function intro1() {
 
-	setChapter( NavalChapter, 'attract' );
+	setChapter( NavalChapter, 'cinema' );
+	sound.setDrums( false );
+	playCutscene( chapter.cinemaShots(), briefing1 );
+
+}
+
+function briefing1() {
+
 	const el = showScreen( `
 		<div class="scroll">
 			<div class="era">壬辰倭亂 · 1592</div>
@@ -85,7 +122,7 @@ function intro1() {
 				그대는 <em>귀선(龜船)</em>, 곧 거북선의 돌격장이다. 쇠못 박힌 등판과 용머리 포를 앞세워 적진 한가운데로 뛰어들어라.
 			</div>
 			<div class="controls">${CONTROLS1}</div>
-			<div class="actions"><button class="btn" id="go">출 정</button><button class="btn ghost" id="back">돌아가기</button></div>
+			<div class="actions"><button class="btn" id="go">출 정</button><button class="btn ghost" id="replay">이야기 다시 보기</button><button class="btn ghost" id="back">돌아가기</button></div>
 		</div>`, { center: true } );
 	el.querySelector( '#go' ).onclick = () => {
 
@@ -95,6 +132,7 @@ function intro1() {
 
 	};
 
+	el.querySelector( '#replay' ).onclick = intro1;
 	el.querySelector( '#back' ).onclick = titleScreen;
 
 }
@@ -146,8 +184,14 @@ function result1( r ) {
 
 function intro2() {
 
-	setChapter( SiegeChapter, 'attract' );
-	sound.setAmbient( 'wind' );
+	setChapter( SiegeChapter, 'cinema' );
+	sound.setDrums( false );
+	playCutscene( chapter.cinemaShots(), briefing2 );
+
+}
+
+function briefing2() {
+
 	const el = showScreen( `
 		<div class="scroll">
 			<div class="era">丙子胡亂 · 1636</div>
@@ -160,7 +204,7 @@ function intro2() {
 				그대는 성첩을 지키는 궁수다. 눈보라 속에서 <em>각궁</em>과 <em>신기전 화차</em>로 성벽에 다가오는 청군을 막아내라.
 			</div>
 			<div class="controls">${CONTROLS2}</div>
-			<div class="actions"><button class="btn" id="go">성벽으로</button><button class="btn ghost" id="back">돌아가기</button></div>
+			<div class="actions"><button class="btn" id="go">성벽으로</button><button class="btn ghost" id="replay">이야기 다시 보기</button><button class="btn ghost" id="back">돌아가기</button></div>
 		</div>`, { center: true } );
 	el.querySelector( '#go' ).onclick = () => {
 
@@ -171,6 +215,7 @@ function intro2() {
 
 	};
 
+	el.querySelector( '#replay' ).onclick = intro2;
 	el.querySelector( '#back' ).onclick = titleScreen;
 
 }
@@ -202,6 +247,12 @@ function result2( r ) {
 	}
 
 	total.ch2 = r.stats;
+	playCutscene( chapter.beginEnding(), () => finalScreen( r ) );
+
+}
+
+function finalScreen( r ) {
+
 	const score = ( total.ch1 ? total.ch1.score : 0 ) + r.stats.score;
 	const el = showScreen( `
 		<div class="scroll">
@@ -264,7 +315,24 @@ async function boot() {
 
 		clock.update( time );
 		const dt = Math.min( clock.getDelta(), 1 / 20 );
+		input.poll();
+		if ( cutscene && ( input.hit( 'Enter' ) || input.hit( 'Escape' ) || input.hit( 'PadConfirm' ) ) ) cutscene.skip();
+		else if ( ! document.getElementById( 'screen' ).classList.contains( 'hidden' ) && ( input.hit( 'Enter' ) || input.hit( 'PadConfirm' ) ) ) {
+
+			const b = document.querySelector( '#screen .btn, #screen .chapter-card' );
+			if ( b ) b.click();
+
+		}
+
+		if ( input.hit( 'KeyP' ) && input.padKeys.has( 'KeyP' ) && chapter && chapter.state === 'play' ) {
+
+			paused = ! paused;
+			hud.banner( paused ? '일시정지' : '', paused ? 'P / Start 로 계속' : '', paused ? 9999 : 0.01 );
+
+		}
+
 		if ( chapter && ! paused ) chapter.update( dt );
+		if ( cutscene ) cutscene.update( dt );
 		hud.update( dt );
 		sound.update( dt );
 		engine.render( dt );
@@ -277,7 +345,11 @@ async function boot() {
 	setTimeout( () => loading.remove(), 900 );
 
 	// handle for automated testing / debugging
-	window.__yangran = { engine, get chapter() {
+	window.__yangran = { engine, get cutscene() {
+
+		return cutscene;
+
+	}, get chapter() {
 
 		return chapter;
 
