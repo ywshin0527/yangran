@@ -700,8 +700,74 @@ function limb( w, h, d ) {
 
 }
 
+const SKINS = [ '#d9a982', '#c99470', '#b7805c' ];
+
+/** Painted face (eyes, brows, mouth, beard) on the head sphere — no extra draw calls. */
+function faceMaterial( tone, style ) {
+
+	return mat( 'face' + tone + style, () => {
+
+		const skin = SKINS[ tone ];
+		const tex = canvasTexture( 256, 128, ( g, w, h ) => {
+
+			g.fillStyle = skin; g.fillRect( 0, 0, w, h );
+			const cx = w * 0.25, ey = 58; // +Z (front) of the sphere is at u = 0.25
+			// soft cheek shading
+			const grd = g.createRadialGradient( cx, 70, 4, cx, 70, 40 );
+			grd.addColorStop( 0, 'rgba(255,190,160,0.25)' ); grd.addColorStop( 1, 'rgba(0,0,0,0)' );
+			g.fillStyle = grd; g.fillRect( 0, 0, w, h );
+			// shaved crown / hairline
+			g.fillStyle = style === 'qing' ? 'rgba(60,40,30,0.35)' : '#1b1612';
+			g.fillRect( 0, 0, w, style === 'qing' ? 26 : 34 );
+			if ( style !== 'qing' ) {
+
+				g.fillRect( cx + 34, 0, w, 64 ); g.fillRect( 0, 0, cx - 34, 64 ); // hair at back & sides
+
+			}
+			for ( const s of [ - 1, 1 ] ) {
+
+				const x = cx + s * 11;
+				// brow
+				g.strokeStyle = '#1d1410'; g.lineWidth = 3.2; g.lineCap = 'round';
+				g.beginPath(); g.moveTo( x - s * 5, ey - 9 ); g.quadraticCurveTo( x, ey - 12 - ( style === 'qing' ? 1 : 0 ), x + s * 6, ey - 8 ); g.stroke();
+				// eye: almond shape, white + dark iris
+				g.fillStyle = '#f3ece2';
+				g.beginPath(); g.ellipse( x, ey, 5.2, 2.6, 0, 0, Math.PI * 2 ); g.fill();
+				g.fillStyle = '#1a120c';
+				g.beginPath(); g.arc( x + s * 0.4, ey, 2.2, 0, Math.PI * 2 ); g.fill();
+				g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect( x - 0.5, ey - 1.6, 1.2, 1.2 );
+				g.strokeStyle = 'rgba(40,20,10,0.8)'; g.lineWidth = 1.2;
+				g.beginPath(); g.ellipse( x, ey, 5.2, 2.6, 0, Math.PI, Math.PI * 2 ); g.stroke();
+
+			}
+
+			// nose shadow & mouth
+			g.fillStyle = 'rgba(90,50,30,0.35)'; g.fillRect( cx - 3, 70, 6, 2 );
+			g.strokeStyle = '#7a3b2c'; g.lineWidth = 2.2;
+			g.beginPath(); g.moveTo( cx - 6, 80 ); g.quadraticCurveTo( cx, 82, cx + 6, 80 ); g.stroke();
+			// facial hair
+			g.fillStyle = '#17110d';
+			if ( style === 'qing' || style === 'joseonBeard' ) {
+
+				g.beginPath(); g.moveTo( cx - 10, 79 ); g.quadraticCurveTo( cx, 72, cx + 10, 79 ); g.quadraticCurveTo( cx, 75, cx - 10, 79 ); g.fill();
+
+			}
+
+			if ( style === 'joseonBeard' ) {
+
+				g.beginPath(); g.moveTo( cx - 7, 84 ); g.quadraticCurveTo( cx, 104, cx + 7, 84 ); g.fill();
+
+			}
+
+		} );
+		return new THREE.MeshStandardNodeMaterial( { map: tex, roughness: 0.75 } );
+
+	} );
+
+}
+
 /** Humanoid rig: returns { root, parts } with pivots for walk/attack animation. */
-function humanoid( { robe, trim, hat } ) {
+function humanoid( { robe, trim, hat, faceStyle = 'joseon' } ) {
 
 	const root = new THREE.Group();
 	const hips = new THREE.Group();
@@ -719,15 +785,68 @@ function humanoid( { robe, trim, hat } ) {
 	mesh( geo( 'skirt', () => new THREE.CylinderGeometry( 0.27, 0.36, 0.55, 8 ) ), robe, 0, - 0.12, 0, torso );
 	mesh( geo( 'chest', () => new THREE.CylinderGeometry( 0.27, 0.24, 0.62, 8 ) ), robe, 0, 0.45, 0, torso );
 	mesh( geo( 'belt', () => new THREE.CylinderGeometry( 0.275, 0.275, 0.09, 8 ) ), trim, 0, 0.16, 0, torso );
-	mesh( geo( 'head', () => new THREE.SphereGeometry( 0.15, 10, 8 ) ), materials.skin, 0, 0.92, 0, torso );
+	const tone = Math.floor( Math.random() * SKINS.length );
+	const skinMat = mat( 'skin' + tone, () => std( SKINS[ tone ], { flatShading: false, roughness: 0.75 } ) );
+	const head = mesh( geo( 'head2', () => {
+
+		const hg = new THREE.SphereGeometry( 0.15, 20, 14 );
+		hg.scale( 0.92, 1.1, 1 );
+		return hg;
+
+	} ), faceMaterial( tone, faceStyle ), 0, 0.93, 0, torso );
+	head.rotation.y = 0;
+	mesh( geo( 'neck', () => new THREE.CylinderGeometry( 0.065, 0.075, 0.14, 8 ) ), skinMat, 0, 0.8, 0, torso );
+	mesh( geo( 'nose', () => {
+
+		const n = new THREE.ConeGeometry( 0.028, 0.07, 4 );
+		n.rotateX( Math.PI / 2 + 0.5 );
+		return n;
+
+	} ), skinMat, 0, 0.92, 0.145, torso );
+	for ( const sx of [ - 1, 1 ] ) {
+
+		const ear = mesh( geo( 'ear', () => new THREE.SphereGeometry( 0.03, 6, 5 ) ), skinMat, sx * 0.137, 0.93, 0, torso );
+		ear.scale.set( 0.5, 1.2, 0.9 );
+
+	}
+
+	if ( faceStyle === 'qing' ) {
+
+		// 변발 (queue braid) hanging from the back of the head
+		const q = mesh( geo( 'queue', () => {
+
+			const c = new THREE.CylinderGeometry( 0.018, 0.03, 0.55, 6 );
+			c.translate( 0, - 0.27, 0 );
+			return c;
+
+		} ), materials.black, 0, 0.95, - 0.13, torso );
+		q.rotation.x = 0.15;
+
+	}
+
 	const armGeo = geo( 'arm', () => limb( 0.12, 0.62, 0.12 ) );
 	const armL = new THREE.Group(), armR = new THREE.Group();
 	armL.position.set( 0.33, 0.72, 0 ); armR.position.set( - 0.33, 0.72, 0 );
 	mesh( armGeo, robe, 0, 0, 0, armL );
 	mesh( armGeo, robe, 0, 0, 0, armR );
 	torso.add( armL, armR );
+	for ( const a of [ armL, armR ] ) {
+
+		mesh( geo( 'cuff', () => new THREE.CylinderGeometry( 0.075, 0.07, 0.1, 8 ) ), trim, 0, - 0.58, 0, a );
+		mesh( geo( 'hand', () => new THREE.SphereGeometry( 0.058, 8, 6 ) ), skinMat, 0, - 0.66, 0.01, a );
+
+	}
+
+	// shoulder pads (어깨 갑옷)
+	for ( const sx of [ - 1, 1 ] ) {
+
+		const pad = mesh( geo( 'pad', () => new THREE.SphereGeometry( 0.12, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2 ) ), trim, sx * 0.3, 0.7, 0, torso );
+		pad.scale.set( 1, 0.6, 1.05 );
+
+	}
+
 	const hatG = new THREE.Group();
-	hatG.position.y = 0.98;
+	hatG.position.y = 1.035;
 	torso.add( hatG );
 	hat( hatG );
 	root.traverse( ( o ) => {
@@ -749,7 +868,7 @@ export function qingSoldier( banner = 'blue', kind = 'spear' ) {
 	const robe = mat( 'qrobe' + banner, () => std( QING_COLORS[ banner ] ) );
 	const trim = mat( 'qtrim', () => std( 0x2a1c12 ) );
 	const rig = humanoid( {
-		robe, trim, hat: ( h ) => {
+		robe, trim, faceStyle: 'qing', hat: ( h ) => {
 
 			mesh( geo( 'qhelm', () => new THREE.SphereGeometry( 0.18, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2 ) ), materials.iron, 0, - 0.04, 0, h );
 			mesh( geo( 'qbrim', () => new THREE.CylinderGeometry( 0.2, 0.22, 0.04, 10 ) ), materials.iron, 0, - 0.04, 0, h );
@@ -853,7 +972,7 @@ export function joseonSoldier() {
 
 	const robe = mat( 'jrobe' + ( Math.random() < 0.5 ? 'r' : 'b' ), () => std( Math.random() < 0.5 ? 0x7d1f1a : 0x24375e ) );
 	const rig = humanoid( {
-		robe, trim: materials.black, hat: ( h ) => {
+		robe, trim: materials.black, faceStyle: Math.random() < 0.5 ? 'joseonBeard' : 'joseon', hat: ( h ) => {
 
 			mesh( geo( 'jbrim', () => new THREE.CylinderGeometry( 0.34, 0.34, 0.03, 14 ) ), materials.black, 0, 0, 0, h );
 			mesh( geo( 'jdome', () => new THREE.SphereGeometry( 0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2 ) ), materials.black, 0, 0, 0, h );
