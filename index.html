@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>양란(兩亂) — 조선의 수호자</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Nanum+Brush+Script&family=Noto+Serif+KR:wght@400;700;900&display=swap" rel="stylesheet">
+	<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+	<canvas id="c"></canvas>
+
+	<div id="hud" class="hidden">
+		<div id="topbar">
+			<div id="chapterLabel"></div>
+			<div id="objective"></div>
+		</div>
+		<div id="status">
+			<div class="bar"><span id="hpLabel">선체</span><div class="track"><div id="hpFill"></div></div><b id="hpText"></b></div>
+		</div>
+		<div id="bossBar" class="hidden">
+			<div id="bossName"></div>
+			<div class="track"><div id="bossFill"></div></div>
+		</div>
+		<div id="skills"></div>
+		<canvas id="minimap" width="200" height="200"></canvas>
+		<div id="crosshair" class="hidden"><div id="power"></div><div id="dot"></div></div>
+		<div id="hitmarker"></div>
+		<div id="banner"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
+		<div id="damageFlash"></div>
+		<div id="hint"></div>
+		<div id="score"></div>
+	</div>
+
+	<div id="screen" class="hidden"></div>
+
+	<div id="loading">
+		<div class="seal">兩亂</div>
+		<p>렌더러를 준비하는 중…</p>
+	</div>
+
+	<div id="rendererTag"></div>
+	<button id="muteBtn" title="소리 켜기/끄기">♪</button>
+
+	<script type="module" src="./src/main.js"></script>
+</body>
+</html>
