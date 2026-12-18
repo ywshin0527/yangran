@@ -1,0 +1,46 @@
+<svg id="logo" xmlns="http://www.w3.org/2000/svg" width="2000" height="2000" viewBox="0 0 2000 2000">
+ <defs>
+  <radialGradient id="bg" cx="50%" cy="55%" r="62%">
+   <stop offset="0" stop-color="#5c1d14"/><stop offset=".45" stop-color="#2a0f0b"/><stop offset="1" stop-color="#0a0706"/>
+  </radialGradient>
+  <linearGradient id="rule" x1="0" x2="1"><stop offset="0" stop-color="#e8b65a" stop-opacity="0"/><stop offset=".5" stop-color="#e8b65a"/><stop offset="1" stop-color="#e8b65a" stop-opacity="0"/></linearGradient>
+  <filter id="glow" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="14" result="b"/><feFlood flood-color="#f0a040" flood-opacity=".55"/><feComposite in2="b" operator="in" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="shadow"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".6"/></filter>
+ </defs>
+ <rect width="2000" height="2000" fill="url(#bg)"/>
+ <!-- badge -->
+ <g filter="url(#shadow)"><rect x="84" y="88" width="560" height="196" rx="26" fill="#2b1916" stroke="#6a4a2e" stroke-width="3"/></g>
+ <text x="364" y="224" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold" font-size="108" letter-spacing="14" fill="#fff">WAR</text>
+ <!-- frame -->
+ <rect x="738" y="345" width="536" height="618" fill="#4a3530"/>
+ <rect x="752" y="359" width="508" height="590" fill="#1c110d"/>
+ <rect x="781" y="388" width="450" height="532" fill="#140c0a"/>
+ <g fill="none" stroke="#e8b65a" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+  <!-- sun -->
+  <circle cx="1128" cy="500" r="44"/>
+  <!-- stern flag -->
+  <path d="M858 712 V588"/><path d="M858 590 L912 606 L858 624"/>
+  <!-- shell with spikes -->
+  <path d="M852 712 Q 985 548 1122 712"/>
+  <path d="M902 660 l-14 -18 M944 626 l-8 -22 M987 614 v-24 M1030 626 l8 -22 M1072 660 l14 -18"/>
+  <!-- deck + hull -->
+  <path d="M832 712 H1140"/>
+  <path d="M826 712 Q 846 770 920 776 H1066 Q 1130 770 1152 700"/>
+  <!-- dragon head -->
+  <path d="M1140 712 Q 1158 664 1186 650"/>
+  <path d="M1172 640 L1206 650 L1188 668"/>
+  <!-- oars -->
+  <path d="M905 776 l-16 40 M960 776 l-16 40 M1015 776 l-16 40 M1070 776 l-16 40"/>
+  <!-- waves -->
+  <path d="M808 840 q 31 -20 62 0 t 62 0 t 62 0 t 62 0 t 62 0 t 62 0 t 62 0"/>
+  <path d="M846 892 q 29 -18 58 0 t 58 0 t 58 0 t 58 0 t 58 0 t 58 0"/>
+ </g>
+ <circle cx="1128" cy="500" r="11" fill="#e8483a"/>
+ <circle cx="1196" cy="652" r="5" fill="#e8483a"/>
+ <!-- titles -->
+ <text x="1000" y="1188" text-anchor="middle" font-family="DejaVu Serif" font-size="76" letter-spacing="34" fill="#e6d6c4">THE TWO WARS</text>
+ <text x="1000" y="1512" text-anchor="middle" font-family="DejaVu Serif" font-weight="bold" font-size="300" fill="#fcf2e3" filter="url(#glow)" textLength="1720" lengthAdjust="spacingAndGlyphs">YANGRAN</text>
+ <rect x="590" y="1600" width="820" height="5" fill="url(#rule)"/>
+ <rect x="984" y="1586" width="32" height="32" transform="rotate(45 1000 1602)" fill="#e8b65a"/>
+ <text x="1000" y="1790" text-anchor="middle" font-family="Noto Sans KR, sans-serif" font-size="118" letter-spacing="28" fill="#e8b65a">양란 · 조선의 수호자</text>
+</svg>

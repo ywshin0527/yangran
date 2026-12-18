@@ -1,5 +1,7 @@
 # 양란(兩亂) — 조선의 수호자
 
+<img src="public/logo-1000.jpg" width="360" alt="YANGRAN 로고">
+
 임진왜란(1592)과 병자호란(1636), 조선을 뒤흔든 두 전란 **양란**을 소재로 한 3D 브라우저 게임입니다.
 **Three.js r187 `WebGPURenderer` + TSL(Three Shading Language)** 로 만들었고, WebGPU를 지원하지 않는 브라우저에서는 자동으로 WebGL 2로 대체 렌더링합니다.
 외부 3D 모델·텍스처·사운드 파일 없이 모든 모델, 텍스처, 효과음을 코드로 생성합니다.
